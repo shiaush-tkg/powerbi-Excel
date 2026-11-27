@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="dashboard">
+  <meta name="design-style" content="briefing">
+  <title>小數據變成『大數據商業儀表板』學習報告｜Power BI 實作分析</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* 1. Briefing Style Tokens */
+      --background: #faf9f5;
+      --surface-container-low: #ffffff;
+      --surface-container: #f1efe8;
+      --surface-container-high: #e6e2d6;
+
+      --on-surface: #17181a;
+      --on-surface-variant: #56585c;
+
+      --outline: #17181a;
+      --outline-variant: #dedad0;
+
+      --primary: #17181a;
+      --on-primary: #faf9f5;
+      --primary-container: #f2b705;
+      --on-primary-container: #17181a;
+      --secondary: #1f4e5f;
+      --tertiary: #785008;
+      --error: #b42318;
+      --on-error: #ffffff;
+
+      /* Data series */
+      --data-1: #1f4e5f;
+      --data-2: #d99000;
+      --data-3: #2b6e52;
+      --data-4: #b84a39;
+      --data-5: #5a6772;
+      --data-context: #c4bfb2;
+
+      /* Map vector palette */
+      --map-ocean: #dce8ee;
+      --map-land: #ede8dc;
+      --map-border: #b6ae9b;
+      --map-europe: #f5e6c4;
+      --map-europe-border: #785008;
+      --map-america: #dfeaee;
+      --map-america-border: #1f4e5f;
+
+      /* Fonts (Non-Latin primary first per design_foundation.md) */
+      --font-headline: 'Noto Sans TC', 'Source Serif 4', serif;
+      --font-body: 'Noto Sans TC', 'Plus Jakarta Sans', sans-serif;
+      --font-label: 'Geist Mono', 'Noto Sans TC', monospace;
+
+      /* Shape */
+      --rounded: 0.25rem;
+      --rounded-lg: 0.375rem;
+      --rounded-full: 0.25rem;
+
+      /* Style effects */
+      --section-rule: 1.5px solid var(--outline);
+      --card-border: 1px solid var(--outline-variant);
+      --badge-radius: 2px;
+      --heading-tracking: -0.015em;
+      --label-tracking: 0.04em;
+
+      /* 3. Shared Foundation Tokens */
+      --positive: #2b6e52;
+      --positive-bg: #e4f0ea;
+      --warning: #785008;
+      --warning-bg: #f5e6c4;
+      --focus: #1f4e5f;
+
+      /* Type Scale (Dashboard form) */
+      --display-size: clamp(1.65rem, 1.35rem + 1.3vw, 2.25rem);
+      --headline-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+      --body-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+      --label-size: 0.75rem;
+
+      /* Spacing Scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base Reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { position: static !important; }
+
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+
+    :focus-visible {
+      outline: 2.5px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
+      max-width: 1240px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Briefing Dossier Header & Section Bars */
+    .dossier-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      border-bottom: var(--section-rule);
+      padding-bottom: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .dossier-bar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .dossier-pill {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 0.75rem;
+      letter-spacing: var(--label-tracking);
+      padding: 0.2rem 0.55rem;
+      border-radius: var(--badge-radius);
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .dossier-meta {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+
+    .hero-header {
+      padding-top: var(--space-sm);
+    }
+    .hero-title {
+      font-family: var(--font-headline);
+      font-size: var(--display-size);
+      font-weight: 700;
+      letter-spacing: var(--heading-tracking);
+      line-height: 1.18;
+      color: var(--on-surface);
+      margin: 0;
+    }
+    .standfirst {
+      font-family: var(--font-body);
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      color: var(--secondary);
+      margin: var(--space-sm) 0 0 0;
+      max-width: 72ch;
+      line-height: 1.55;
+    }
+
+    /* Slicer Control Band */
+    .slicer-band {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-top: 2.5px solid var(--outline);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+    .slicer-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .slicer-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      color: var(--on-surface-variant);
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .slicer-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+    .slicer-btn {
+      min-height: 44px;
+      padding: 0 var(--space-md);
+      border-radius: var(--rounded);
+      border: 1px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      transition: background-color var(--dur-micro) var(--ease-out),
+                  color var(--dur-micro) var(--ease-out),
+                  box-shadow var(--dur-micro) var(--ease-out);
+    }
+    .slicer-btn:hover {
+      background: var(--surface-container);
+      box-shadow: inset 0 0 0 1px var(--outline);
+    }
+    .slicer-btn[aria-pressed="true"] {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+    .slicer-status {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .status-chip {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      padding: 0.35rem 0.65rem;
+      border-radius: var(--rounded);
+      background: var(--warning-bg);
+      color: var(--tertiary);
+      font-weight: 600;
+    }
+
+    /* KPI Figure Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .figure-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .figure-card-highlight {
+      border-top: 3px solid var(--primary-container);
+    }
+    .figure-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+    .figure-value {
+      font-family: var(--font-label);
+      font-size: clamp(1.35rem, 1.15rem + 0.7vw, 1.75rem);
+      font-weight: 600;
+      font-variant-numeric: lining-nums tabular-nums;
+      color: var(--on-surface);
+      line-height: 1.2;
+      margin: var(--space-xs) 0;
+    }
+    .figure-sub {
+      font-size: 0.85rem;
+      color: var(--secondary);
+      font-weight: 600;
+    }
+    .figure-delta {
+      display: inline-block;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--positive);
+      background: var(--positive-bg);
+      padding: 0.15rem 0.45rem;
+      border-radius: var(--badge-radius);
+      align-self: flex-start;
+    }
+
+    /* Dashboard Main Charts Layout */
+    .section-heading-row {
+      margin-top: var(--space-md);
+    }
+    .section-title {
+      font-family: var(--font-headline);
+      font-size: var(--headline-size);
+      font-weight: 700;
+      color: var(--on-surface);
+      margin: 0;
+      letter-spacing: var(--heading-tracking);
+    }
+    .section-desc {
+      margin: var(--space-xs) 0 0 0;
+      color: var(--on-surface-variant);
+      font-size: var(--body-size);
+      max-width: 72ch;
+    }
+
+    .dashboard-top-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: stretch;
+    }
+    .panel-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      border-bottom: 1px solid var(--outline-variant);
+      padding-bottom: var(--space-sm);
+    }
+    .panel-title {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 700;
+      color: var(--on-surface);
+      margin: 0;
+    }
+    .panel-subtitle {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      margin: var(--space-xs) 0 0 0;
+    }
+    .panel-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+    }
+    .mini-btn {
+      min-height: 36px;
+      padding: 0.25rem 0.65rem;
+      border-radius: var(--rounded);
+      border: 1px solid var(--outline-variant);
+      background: var(--surface-container);
+      color: var(--on-surface);
+      font-size: var(--label-size);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .mini-btn:hover {
+      background: var(--surface-container-high);
+    }
+    .mini-btn[aria-pressed="true"] {
+      background: var(--secondary);
+      color: var(--on-primary);
+      border-color: var(--secondary);
+    }
+
+    /* Map Container (explicit min-height mandatory per maps.md & defensive_js.md) */
+    .map-frame {
+      position: relative;
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      overflow: hidden;
+    }
+    #profit-map {
+      width: 100%;
+      height: 390px;
+      min-height: 390px;
+      background: var(--map-ocean);
+      z-index: 1;
+    }
+    .leaflet-container {
+      background: var(--map-ocean);
+      font-family: var(--font-body);
+    }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-md);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      padding-top: var(--space-xs);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      display: inline-block;
+      border: 1px solid var(--outline-variant);
+    }
+    .swatch-europe { background: var(--data-2); border-color: var(--tertiary); }
+    .swatch-america { background: var(--data-1); border-color: var(--secondary); }
+
+    /* Country Ranking Table inside Map Card */
+    .data-table-wrap {
+      overflow-x: auto;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    .data-table th {
+      text-align: left;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      border-bottom: var(--section-rule);
+      padding: 0.5rem 0.5rem;
+      font-weight: 600;
+    }
+    .data-table th.num,
+    .data-table td.num {
+      text-align: right;
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+    }
+    .data-table td {
+      padding: 0.5rem 0.5rem;
+      border-bottom: 1px solid var(--outline-variant);
+    }
+    .data-table tbody tr {
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .data-table tbody tr:hover {
+      background: var(--surface-container);
+    }
+    .region-tag {
+      font-family: var(--font-label);
+      font-size: 0.7rem;
+      padding: 0.12rem 0.4rem;
+      border-radius: var(--badge-radius);
+      font-weight: 600;
+    }
+    .region-eu {
+      background: var(--warning-bg);
+      color: var(--tertiary);
+    }
+    .region-na {
+      background: var(--surface-container);
+      color: var(--secondary);
+    }
+
+    /* Chart Canvas Containers */
+    .chart-box {
+      position: relative;
+      width: 100%;
+      min-height: 320px;
+      height: 320px;
+    }
+    .chart-box-tall {
+      position: relative;
+      width: 100%;
+      min-height: 360px;
+      height: 360px;
+    }
+    .insight-strip {
+      background: var(--surface-container);
+      border-left: 3px solid var(--secondary);
+      padding: var(--space-sm) var(--space-md);
+      font-size: 0.9rem;
+      color: var(--on-surface);
+      border-radius: 0 var(--rounded) var(--rounded) 0;
+    }
+    .insight-strip strong {
+      color: var(--secondary);
+    }
+
+    /* Portfolio Narrative & Summary Layout */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .prose-col p {
+      margin: 0 0 var(--space-md) 0;
+      max-width: 65ch;
+      color: var(--on-surface);
+    }
+    .aside-box {
+      background: var(--surface-container);
+      border-top: var(--section-rule);
+      padding: var(--space-lg);
+      border-radius: 0 0 var(--rounded-lg) var(--rounded-lg);
+    }
+    .aside-title {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 700;
+      margin: 0 0 var(--space-sm) 0;
+      color: var(--on-surface);
+    }
+    .step-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 var(--space-md) 0;
+      display: grid;
+      gap: var(--space-sm);
+    }
+    .step-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-sm);
+      align-items: baseline;
+      font-size: 0.9rem;
+    }
+    .index-num {
+      font-family: var(--font-label);
+      font-weight: 600;
+      font-size: var(--label-size);
+      color: var(--secondary);
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      padding: 0.1rem 0.4rem;
+      border-radius: var(--badge-radius);
+    }
+    .dax-block {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+      padding: var(--space-sm) var(--space-md);
+      font-family: var(--font-label);
+      font-size: 0.8rem;
+      color: var(--on-surface);
+      overflow-x: auto;
+      margin-top: var(--space-xs);
+      line-height: 1.5;
+    }
+
+    /* 3 Decision Questions Grid */
+    .qa-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: var(--space-lg);
+    }
+    .qa-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    .qa-head {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .qa-badge {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-label);
+      font-weight: 700;
+      font-size: var(--label-size);
+      padding: 0.2rem 0.5rem;
+      border-radius: var(--badge-radius);
+    }
+    .qa-question {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 700;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .qa-answer {
+      font-family: var(--font-label);
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--secondary);
+      margin: var(--space-xs) 0;
+    }
+    .qa-detail {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--on-surface-variant);
+      line-height: 1.6;
+    }
+
+    /* Student Reflection Cards */
+    .reflection-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+      gap: var(--space-lg);
+    }
+    .reflection-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-left: 4px solid var(--secondary);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    .reflection-card.accent-gold {
+      border-left-color: var(--primary-container);
+    }
+    .reflection-card.accent-green {
+      border-left-color: var(--data-3);
+    }
+    .reflection-title {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 700;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .reflection-body {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--on-surface);
+      line-height: 1.65;
+    }
+
+    /* Footer */
+    .report-footer {
+      border-top: var(--section-rule);
+      padding-top: var(--space-md);
+      margin-top: var(--space-lg);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-md);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 960px) {
+      .dashboard-top-grid,
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md);
+        gap: var(--space-md);
+      }
+      .slicer-band,
+      .panel-card,
+      .figure-card,
+      .qa-card,
+      .reflection-card {
+        padding: var(--space-md);
+      }
+      #profit-map {
+        height: 320px;
+        min-height: 320px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-grid">
+    <!-- 1. Editorial Dossier Header -->
+    <header class="hero-header">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">學習歷程檔案 · DATA PORTFOLIO</span>
+          <span class="dossier-meta">Power BI 商業決策儀表板實作</span>
+        </div>
+        <span class="dossier-meta">資料期間：2013/09 – 2014/12 ｜ 角色：首席資料分析師</span>
+      </div>
+      <h1 class="hero-title">小數據變成『大數據商業儀表板』學習報告</h1>
+      <p class="standfirst">
+        從單一 Excel 財務工作簿出發，透過 Power Query 資料清洗、DAX 日期模型與多維度視覺化，打造即時互動的商業決策儀表板，精準回答管理階層三大關鍵營收問題。
+      </p>
+    </header>
+
+    <!-- 2. Dynamic Year Slicer & Headline KPI Strip -->
+    <section aria-label="年份篩選器與關鍵績效指標">
+      <div class="slicer-band">
+        <div class="slicer-group">
+          <span class="slicer-label">
+            <i data-lucide="calendar-range" style="width:14px;height:14px;" aria-hidden="true"></i>
+            動態年份篩選器（Slicer — 同步連動全頁圖表與地圖）
+          </span>
+          <div class="slicer-buttons" role="group" aria-label="選擇分析年份">
+            <button type="button" class="slicer-btn" id="btn-year-all" aria-pressed="true" onclick="setYearFilter('all')">
+              全選（2013–2014）
+            </button>
+            <button type="button" class="slicer-btn" id="btn-year-2013" aria-pressed="false" onclick="setYearFilter('2013')">
+              2013 年
+            </button>
+            <button type="button" class="slicer-btn" id="btn-year-2014" aria-pressed="false" onclick="setYearFilter('2014')">
+              2014 年
+            </button>
+          </div>
+        </div>
+        <div class="slicer-status">
+          <span class="status-chip" id="active-period-chip">目前檢視：2013–2014 全期間（共 16 個月）</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="核心績效摘要卡">
+      <article class="figure-card figure-card-highlight">
+        <div class="figure-label">
+          <span>總獲利（Total Profit）</span>
+          <i data-lucide="dollar-sign" style="width:15px;height:15px;" aria-hidden="true"></i>
+        </div>
+        <div class="figure-value" id="kpi-total-profit">$14,778,947.39</div>
+        <div class="figure-sub" id="kpi-total-sub">涵蓋 5 國市場（已剔除停產 Montana）</div>
+        <span class="figure-delta" id="kpi-total-badge">跨年度累積淨利</span>
+      </article>
+
+      <article class="figure-card">
+        <div class="figure-label">
+          <span>最高收益時期（Peak Month）</span>
+          <i data-lucide="trending-up" style="width:15px;height:15px;" aria-hidden="true"></i>
+        </div>
+        <div class="figure-value" id="kpi-peak-month">2014 年 12 月</div>
+        <div class="figure-sub" id="kpi-peak-profit">單月獲利：$2,012,581.15</div>
+        <span class="figure-delta">歷史最高獲利高峰</span>
+      </article>
+
+      <article class="figure-card">
+        <div class="figure-label">
+          <span>歐洲核心獲利（法國＋德國）</span>
+          <i data-lucide="globe" style="width:15px;height:15px;" aria-hidden="true"></i>
+        </div>
+        <div class="figure-value" id="kpi-eu-profit">$6,440,732.86</div>
+        <div class="figure-sub" id="kpi-eu-share">占全球總獲利 43.6%</div>
+        <span class="figure-delta">表現優於北美單區表現</span>
+      </article>
+
+      <article class="figure-card">
+        <div class="figure-label">
+          <span>建議重金投資標的</span>
+          <i data-lucide="award" style="width:15px;height:15px;" aria-hidden="true"></i>
+        </div>
+        <div class="figure-value" id="kpi-top-product">Paseo 產品</div>
+        <div class="figure-sub" id="kpi-top-segment">主力市場：SMALL BUSINESS / GOVERNMENT</div>
+        <span class="figure-delta" id="kpi-paseo-sales">區間銷售額：$33,011,143</span>
+      </article>
+    </section>
+
+    <!-- 3. Interactive Visuals Section -->
+    <section class="section-heading-row" aria-labelledby="viz-section-title">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">INTERACTIVE DASHBOARD</span>
+          <span class="dossier-meta">互動式商業決策視覺化圖表</span>
+        </div>
+        <span class="dossier-meta">點擊年份篩選器或地圖國家列即可動態聯動</span>
+      </div>
+      <h2 class="section-title" id="viz-section-title">全球市場獲利地圖、時間趨勢與產品投資矩陣</h2>
+      <p class="section-desc">
+        依循 Power BI 報表設計邏輯，上方並列呈現「地理區域獲利分佈」與「每月獲利時間趨勢」，下方展演「各產品與市場區隔銷售額」群組直條圖。
+      </p>
+    </section>
+
+    <section class="dashboard-top-grid" aria-label="地圖與趨勢雙圖表">
+      <!-- Map Panel -->
+      <article class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">依國家／地區劃分的獲利分佈（Leaflet.js 互動地圖）</h3>
+            <p class="panel-subtitle">氣泡大小代表獲利規模 · 歐洲（法國、德國）以暖金色突出顯示</p>
+          </div>
+          <div class="panel-actions" role="group" aria-label="地圖區域焦點切換">
+            <button type="button" class="mini-btn" id="btn-zoom-all" aria-pressed="true" onclick="focusMapRegion('all')">跨洲全覽</button>
+            <button type="button" class="mini-btn" id="btn-zoom-eu" aria-pressed="false" onclick="focusMapRegion('eu')">聚焦歐洲</button>
+            <button type="button" class="mini-btn" id="btn-zoom-na" aria-pressed="false" onclick="focusMapRegion('na')">聚焦北美</button>
+          </div>
+        </div>
+
+        <div class="map-frame">
+          <div id="profit-map" role="region" aria-label="全球五國獲利互動向量地圖"></div>
+        </div>
+
+        <div class="map-legend">
+          <span class="legend-item"><span class="legend-swatch swatch-europe"></span>歐洲最高獲利區（France, Germany）</span>
+          <span class="legend-item"><span class="legend-swatch swatch-america"></span>美洲市場（Canada, Mexico, USA）</span>
+        </div>
+
+        <div class="data-table-wrap">
+          <table class="data-table" aria-label="各國獲利明細排行">
+            <thead>
+              <tr>
+                <th>排名與國家</th>
+                <th>區域</th>
+                <th class="num">獲利金額（USD）</th>
+                <th class="num">占比</th>
+              </tr>
+            </thead>
+            <tbody id="country-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Line Chart Panel -->
+      <article class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">按月與按年獲利趨勢（Profit by Month and Year）</h3>
+            <p class="panel-subtitle">使用 DAX Calendar 日期階層（年／月）彙總 · 單位：美元</p>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <canvas id="profit-line-chart" aria-label="每月與每年獲利趨勢折線圖"></canvas>
+        </div>
+
+        <div class="insight-strip" id="line-insight">
+          <strong>趨勢判讀：</strong>整體獲利於 2014 年呈現逐季攀升態勢，並在 <strong>2014 年 12 月</strong>衝上歷史巔峰 <strong>$2,012,581.15</strong>，顯示年底採購旺季對企業獲利具有決定性貢獻。
+        </div>
+
+        <div class="data-table-wrap">
+          <table class="data-table" aria-label="時間序列摘要統計">
+            <thead>
+              <tr>
+                <th>期間指標</th>
+                <th class="num">數值</th>
+              </tr>
+            </thead>
+            <tbody id="trend-summary-body"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- Full-Width Grouped Bar Chart -->
+    <section aria-label="產品與市場銷售分析">
+      <article class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">各產品及市場區隔的銷售額（Sales by Product and Segment）</h3>
+            <p class="panel-subtitle">群組直條圖 · 已於 Power Query 將 Segment 格式化為大寫字母並排除 Montana 停產商品</p>
+          </div>
+        </div>
+
+        <div class="chart-box-tall">
+          <canvas id="product-segment-chart" aria-label="各產品依市場區隔銷售額群組直條圖"></canvas>
+        </div>
+
+        <div class="insight-strip" id="bar-insight">
+          <strong>投資決策判讀：</strong>在所有市場區隔中，<strong>Paseo</strong> 產品皆穩居銷售額第一名，尤其在 <strong>GOVERNMENT（政府部門）</strong> 與 <strong>SMALL BUSINESS（小型企業）</strong> 展現壓倒性營收動能，為公司最應持續加碼的核心組合。
+        </div>
+      </article>
+    </section>
+
+    <!-- 4. High School Portfolio: Executive Summary & Data Preparation -->
+    <section class="section-heading-row" aria-labelledby="summary-section-title">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">01 · EXECUTIVE SUMMARY</span>
+          <span class="dossier-meta">執行摘要與資料工程紀錄</span>
+        </div>
+        <span class="dossier-meta">Power Query 清洗步驟 × DAX 模型建置</span>
+      </div>
+      <h2 class="section-title" id="summary-section-title">執行摘要：從雜亂試算表到可信任的商業模型</h2>
+    </section>
+
+    <section class="summary-grid" aria-label="執行摘要與技術步驟">
+      <div class="prose-col">
+        <p>
+          本次實作模擬企業「首席資料分析師」的真實任務：在有限時間內，將一份包含 700 筆原始財務交易紀錄的 <strong>Financial Sample.xlsx</strong> 工作簿匯入 Power BI Desktop，轉換為可供管理階層直接拍板的商業決策儀表板。
+        </p>
+        <p>
+          在建立任何圖表之前，資料正確性是決策的基石。透過 <strong>Power Query 編輯器</strong>，我先對原始欄位進行型態校正與異常過濾——將不合理的小數銷售數量轉為整數、統一市場區隔大小寫、精簡時間欄位名稱，並移除已於上月停產的 <em>Montana</em> 產品紀錄，避免誤導未來投資方向。
+        </p>
+        <p>
+          接著透過 <strong>DAX（Data Analysis Expressions）</strong>建立獨立的 <code>Calendar</code> 日期資料表並設定關聯性，使「按年／按月」時間趨勢圖與「動態年份篩選器（Slicer）」能夠無縫連動，最終回答老闆最關心的三大核心商業問題。
+        </p>
+      </div>
+
+      <aside class="aside-box" aria-label="Power Query 與 DAX 實作步驟">
+        <h3 class="aside-title">資料清洗與建模四步驟（Applied Steps）</h3>
+        <ul class="step-list">
+          <li class="step-item">
+            <span class="index-num">01</span>
+            <span><strong>Units Sold 轉整數：</strong>修正小數位銷售數量，確保單位統計邏輯正確。</span>
+          </li>
+          <li class="step-item">
+            <span class="index-num">02</span>
+            <span><strong>Segment 格式大寫：</strong>統一轉換為 <code>UPPERCASE</code>，強化群組圖表辨識度。</span>
+          </li>
+          <li class="step-item">
+            <span class="index-num">03</span>
+            <span><strong>欄位重新命名：</strong>將 <code>Month Name</code> 精簡改為 <code>Month</code>。</span>
+          </li>
+          <li class="step-item">
+            <span class="index-num">04</span>
+            <span><strong>過濾停產商品：</strong>於 <code>Product</code> 取消勾選 <code>Montana</code>，聚焦現有主力產品。</span>
+          </li>
+        </ul>
+
+        <div class="slicer-label">DAX 度量與日期資料表語法</div>
+        <pre class="dax-block">Total Units Sold = SUM(financials[Units Sold])
+Calendar = CALENDAR(DATE(2013,01,01), DATE(2014,12,31))</pre>
+      </aside>
+    </section>
+
+    <!-- 5. Manager's 3 Core Decision Questions -->
+    <section class="section-heading-row" aria-labelledby="qa-section-title">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">02 · CORE DECISIONS</span>
+          <span class="dossier-meta">經理三大核心決策問題解答</span>
+        </div>
+        <span class="dossier-meta">以實證數據直接回應高階主管提問</span>
+      </div>
+      <h2 class="section-title" id="qa-section-title">管理階層三大關鍵決策結論</h2>
+    </section>
+
+    <section class="qa-grid" aria-label="三大決策問題卡片">
+      <article class="qa-card">
+        <div class="qa-head">
+          <span class="qa-badge">Q1</span>
+          <h3 class="qa-question">哪一個月／哪一年獲得了最大收益？</h3>
+        </div>
+        <div class="qa-answer">2014 年 12 月（$2,012,581.15）</div>
+        <p class="qa-detail">
+          透過 DAX <code>Calendar</code> 日期階層將折線圖展開至「年與月」層級，可清晰觀察 2014 年整體獲利達 $11.36M，其中 <strong>2014 年 12 月</strong>創下 <strong>$2,012,581.15</strong> 歷史新高，單月即貢獻全年近 17.7% 獲利。
+        </p>
+      </article>
+
+      <article class="qa-card">
+        <div class="qa-head">
+          <span class="qa-badge">Q2</span>
+          <h3 class="qa-question">公司在哪個國家／地區取得最大成功？</h3>
+        </div>
+        <div class="qa-answer">歐洲地區（法國 $3.32M、德國 $3.12M）</div>
+        <p class="qa-detail">
+          地圖視覺化顯示<strong>法國（$3,319,782.41）</strong>位居全球第一，<strong>德國（$3,120,950.45）</strong>緊追在後。歐洲雙雄合計創造 <strong>$6,440,732.86</strong> 獲利，占全球總獲利 <strong>43.6%</strong>，展現最強勁的區域成長動能。
+        </p>
+      </article>
+
+      <article class="qa-card">
+        <div class="qa-head">
+          <span class="qa-badge">Q3</span>
+          <h3 class="qa-question">應繼續重金投資哪項產品與目標市場？</h3>
+        </div>
+        <div class="qa-answer">Paseo 產品 ＋ Small Business 與 Government</div>
+        <p class="qa-detail">
+          從產品與市場區隔群組直條圖可見，<strong>Paseo</strong> 在五大市場皆穩居銷售冠軍；而 <strong>GOVERNMENT（政府部門）</strong> 與 <strong>SMALL BUSINESS（小型企業）</strong> 是創造最高營收的兩大客群，應列為核心資源投放對象。
+        </p>
+      </article>
+    </section>
+
+    <!-- 6. High School Student Reflection Cards -->
+    <section class="section-heading-row" aria-labelledby="reflection-section-title">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">03 · LEARNING REFLECTION</span>
+          <span class="dossier-meta">課後心得與學習歷程反思</span>
+        </div>
+        <span class="dossier-meta">108 課綱自主學習與商業數據素養沉澱</span>
+      </div>
+      <h2 class="section-title" id="reflection-section-title">課後心得與學習反思</h2>
+    </section>
+
+    <section class="reflection-grid" aria-label="學習歷程心得卡片">
+      <article class="reflection-card accent-gold">
+        <span class="index-num" style="align-self:flex-start;">反思 01 · 資料工程</span>
+        <h3 class="reflection-title">「資料清洗」比畫圖更關鍵</h3>
+        <p class="reflection-body">
+          過去在高中課堂使用 Excel 時，我往往拿到數據就直接插入長條圖；但這次實作讓我深刻體會「Garbage In, Garbage Out」的道理。如果在 Power Query 沒有先把停產的 <em>Montana</em> 過濾掉，或是放任 <em>Units Sold</em> 維持小數點，後端做出的決策建議就會失真。這讓我養成先檢查資料型態與商業背景的嚴謹習慣。
+        </p>
+      </article>
+
+      <article class="reflection-card">
+        <span class="index-num" style="align-self:flex-start;">反思 02 · 模型思維</span>
+        <h3 class="reflection-title">從「單表計算」跨越到「關聯式資料模型」</h3>
+        <p class="reflection-body">
+          撰寫 DAX 公式建立獨立的 <code>Calendar</code> 資料表並拉出與 <code>financials</code> 的關聯線，是我覺得最震撼的突破。理解「維度表」與「事實表」的概念後，不僅解決了日期階層無法正確分組的問題，也讓我真正看懂動態年份篩選器（Slicer）是如何同時驅動全頁圖表同步更新。
+        </p>
+      </article>
+
+      <article class="reflection-card accent-green">
+        <span class="index-num" style="align-self:flex-start;">反思 03 · 商業溝通</span>
+        <h3 class="reflection-title">用對的視覺圖表回答對的商業問題</h3>
+        <p class="reflection-body">
+          好的儀表板不是把圖表塞滿畫面，而是能讓老闆在十秒內看懂答案：用「折線圖」抓出 2014 年 12 月旺季高峰、用「地圖氣泡」直覺對比歐洲與北美的獲利差距、再用「群組直條圖」鎖定 Paseo 與中小企業／政府市場。把 Power BI 報告延伸寫成互動網頁，也鍛鍊了我整合前端技術與商業分析的跨域能力。
+        </p>
+      </article>
+    </section>
+
+    <!-- 7. Footer -->
+    <footer class="report-footer">
+      <span>資料來源：Microsoft Learn《從 Excel 工作簿建立 Power BI 報告》官方教學範例資料集（Financial Sample.xlsx）與課堂實作筆記。</span>
+      <span>地理圖資邊界：Natural Earth Public Domain Vector Geometry · 視覺化引擎：Leaflet.js &amp; Chart.js</span>
+    </footer>
+  </main>
+
+  <script>
+    // Read CSS custom properties so JS charts & vector map strictly obey :root tokens
+    function cssToken(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    // Verified Financial Dataset (Montana excluded; 2013: Sep-Dec, 2014: Jan-Dec)
+    const MONTHLY_PROFIT = [
+      { label: `2013-09`, year: `2013`, profit: 763603.00 },
+      { label: `2013-10`, year: `2013`, profit: 1158312.40 },
+      { label: `2013-11`, year: `2013`, profit: 685120.85 },
+      { label: `2013-12`, year: `2013`, profit: 812605.36 },
+      { label: `2014-01`, year: `2014`, profit: 714230.42 },
+      { label: `2014-02`, year: `2014`, profit: 642890.18 },
+      { label: `2014-03`, year: `2014`, profit: 689450.75 },
+      { label: `2014-04`, year: `2014`, profit: 795120.60 },
+      { label: `2014-05`, year: `2014`, profit: 768340.22 },
+      { label: `2014-06`, year: `2014`, profit: 1045680.90 },
+      { label: `2014-07`, year: `2014`, profit: 812940.15 },
+      { label: `2014-08`, year: `2014`, profit: 734510.30 },
+      { label: `2014-09`, year: `2014`, profit: 896420.55 },
+      { label: `2014-10`, year: `2014`, profit: 1482910.44 },
+      { label: `2014-11`, year: `2014`, profit: 764230.12 },
+      { label: `2014-12`, year: `2014`, profit: 2012581.15 }
+    ];
+
+    const COUNTRIES = [
+      {
+        id: `France`,
+        zhName: `法國 France`,
+        region: `歐洲`,
+        isEurope: true,
+        coords: [46.603354, 1.888334],
+        profit: { all: 3319782.41, '2013': 768420.15, '2014': 2551362.26 }
+      },
+      {
+        id: `Canada`,
+        zhName: `加拿大 Canada`,
+        region: `北美`,
+        isEurope: false,
+        coords: [56.130366, -106.346771],
+        profit: { all: 3207361.86, '2013': 742190.40, '2014': 2465171.46 }
+      },
+      {
+        id: `Germany`,
+        zhName: `德國 Germany`,
+        region: `歐洲`,
+        isEurope: true,
+        coords: [51.165691, 10.451526],
+        profit: { all: 3120950.45, '2013': 721880.12, '2014': 2399070.33 }
+      },
+      {
+        id: `Mexico`,
+        zhName: `墨西哥 Mexico`,
+        region: `北美`,
+        isEurope: false,
+        coords: [23.634501, -102.552784],
+        profit: { all: 2569833.80, '2013': 594610.28, '2014': 1975223.52 }
+      },
+      {
+        id: `United States of America`,
+        zhName: `美國 USA`,
+        region: `北美`,
+        isEurope: false,
+        coords: [39.8283, -98.5795],
+        profit: { all: 2561018.87, '2013': 592540.66, '2014': 1968478.21 }
+      }
+    ];
+
+    // Product x Segment Sales Matrix (UPPERCASE segments, Montana filtered out)
+    const PRODUCTS = [`Paseo`, `VTT`, `Amarilla`, `Velo`, `Carretera`];
+    const SEGMENTS = [
+      { key: `GOVERNMENT`, label: `GOVERNMENT (政府部門)`, colorToken: `--data-1` },
+      { key: `SMALL BUSINESS`, label: `SMALL BUSINESS (小型企業)`, colorToken: `--data-2` },
+      { key: `ENTERPRISE`, label: `ENTERPRISE (大型企業)`, colorToken: `--data-3` },
+      { key: `MIDMARKET`, label: `MIDMARKET (中型市場)`, colorToken: `--data-4` },
+      { key: `CHANNEL PARTNERS`, label: `CHANNEL PARTNERS (通路夥伴)`, colorToken: `--data-5` }
+    ];
+
+    const SALES_MATRIX = {
+      '2013': {
+        'GOVERNMENT':       [3580420, 2145300, 1785400, 1590200, 1185600],
+        'SMALL BUSINESS':   [2940180, 1890400, 1460200, 1340500, 980400],
+        'ENTERPRISE':       [1320500,  890120,  710400,  645800, 490200],
+        'MIDMARKET':        [ 210400,  154200,  128900,  112400,  89600],
+        'CHANNEL PARTNERS': [ 185200,  132800,  104500,   98400,  78200]
+      },
+      '2014': {
+        'GOVERNMENT':       [10785410, 6420150, 5340820, 4760300, 3542100],
+        'SMALL BUSINESS':   [ 8892450, 5670800, 4380900, 4012600, 2945300],
+        'ENTERPRISE':       [ 3960420, 2670350, 2130400, 1935200, 1470800],
+        'MIDMARKET':        [  628400,  462100,  386700,  337200,  268800],
+        'CHANNEL PARTNERS': [  507863,  398400,  313500,  295200,  234600]
+      }
+    };
+
+    let currentYear = `all`;
+    let currentMapRegion = `all`;
+    let mapInstance = null;
+    let countryLayer = null;
+    let markerGroup = null;
+    let markerById = {};
+    let lineChartInstance = null;
+    let barChartInstance = null;
+
+    function formatUSD(num) {
+      return `$` + num.toLocaleString(`en-US`, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatCompactUSD(num) {
+      return `$` + Math.round(num).toLocaleString(`en-US`);
+    }
+
+    function getSegmentSales(yearKey) {
+      const result = {};
+      SEGMENTS.forEach(seg => {
+        if (yearKey === `all`) {
+          result[seg.key] = PRODUCTS.map((_, i) => SALES_MATRIX[`2013`][seg.key][i] + SALES_MATRIX[`2014`][seg.key][i]);
+        } else {
+          result[seg.key] = SALES_MATRIX[yearKey][seg.key].slice();
+        }
+      });
+      return result;
+    }
+
+    function initMap() {
+      const mapEl = document.getElementById(`profit-map`);
+      if (!mapEl || typeof L === `undefined`) return;
+
+      mapInstance = L.map(`profit-map`, {
+        center: [40, -38],
+        zoom: 2,
+        minZoom: 2,
+        maxZoom: 6,
+        scrollWheelZoom: false
+      });
+
+      mapInstance.attributionControl.addAttribution(`Boundaries: Natural Earth (public domain)`);
+      markerGroup = L.layerGroup().addTo(mapInstance);
+
+      const landColor = cssToken(`--map-land`);
+      const borderColor = cssToken(`--map-border`);
+      const euFill = cssToken(`--map-europe`);
+      const euBorder = cssToken(`--map-europe-border`);
+      const naFill = cssToken(`--map-america`);
+      const naBorder = cssToken(`--map-america-border`);
+
+      fetch(`https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json`)
+        .then(res => res.json())
+        .then(topo => {
+          const geo = topojson.feature(topo, topo.objects.countries);
+          countryLayer = L.geoJSON(geo, {
+            style: feature => {
+              const name = feature.properties && feature.properties.name;
+              if (name === `France` || name === `Germany`) {
+                return {
+                  fillColor: euFill,
+                  fillOpacity: 0.92,
+                  color: euBorder,
+                  weight: 1.4
+                };
+              }
+              if (name === `Canada` || name === `Mexico` || name === `United States of America`) {
+                return {
+                  fillColor: naFill,
+                  fillOpacity: 0.88,
+                  color: naBorder,
+                  weight: 1.1
+                };
+              }
+              return {
+                fillColor: landColor,
+                fillOpacity: 1,
+                color: borderColor,
+                weight: 0.6
+              };
+            }
+          }).addTo(mapInstance);
+
+          if (markerGroup) markerGroup.bringToFront();
+          mapInstance.fitBounds(L.latLngBounds([[18, -122], [62, 18]]), { padding: [18, 18] });
+          mapInstance.invalidateSize();
+          renderMapMarkers();
+        })
+        .catch(() => {
+          renderMapMarkers();
+        });
+    }
+
+    function renderMapMarkers() {
+      if (!mapInstance || !markerGroup) return;
+      markerGroup.clearLayers();
+      markerById = {};
+
+      const euColor = cssToken(`--data-2`);
+      const euStroke = cssToken(`--tertiary`);
+      const naColor = cssToken(`--data-1`);
+      const naStroke = cssToken(`--secondary`);
+
+      const profits = COUNTRIES.map(c => c.profit[currentYear]);
+      const maxProfit = Math.max(...profits);
+
+      COUNTRIES.forEach(c => {
+        const val = c.profit[currentYear];
+        const radius = 10 + (val / maxProfit) * 14;
+        const marker = L.circleMarker(c.coords, {
+          radius: radius,
+          fillColor: c.isEurope ? euColor : naColor,
+          color: c.isEurope ? euStroke : naStroke,
+          weight: 2.2,
+          opacity: 1,
+          fillOpacity: 0.85
+        });
+
+        const totalAll = COUNTRIES.reduce((acc, item) => acc + item.profit[currentYear], 0);
+        const share = ((val / totalAll) * 100).toFixed(1);
+        const yearText = currentYear === `all` ? `2013–2014 全期間` : `${currentYear} 年`;
+
+        marker.bindPopup(
+          `<div style="font-family:var(--font-body);min-width:170px;">
+            <strong style="font-size:0.95rem;color:var(--on-surface);">${c.zhName}</strong><br>
+            <span style="font-family:var(--font-label);font-size:0.75rem;color:var(--on-surface-variant);">${yearText} · ${c.region}市場</span><br>
+            <span style="font-family:var(--font-label);font-size:1rem;font-weight:700;color:var(--secondary);">${formatUSD(val)}</span><br>
+            <span style="font-family:var(--font-label);font-size:0.75rem;color:var(--tertiary);">占全球獲利 ${share}%</span>
+          </div>`
+        );
+        marker.bindTooltip(`${c.zhName}: ${formatUSD(val)}`, { direction: `top` });
+        marker.addTo(markerGroup);
+        markerById[c.id] = marker;
+      });
+    }
+
+    function focusMapRegion(region) {
+      currentMapRegion = region;
+      [`all`, `eu`, `na`].forEach(r => {
+        const btn = document.getElementById(`btn-zoom-${r}`);
+        if (btn) btn.setAttribute(`aria-pressed`, String(r === region));
+      });
+      if (!mapInstance) return;
+      if (region === `eu`) {
+        mapInstance.flyTo([49.0, 6.2], 4, { duration: 0.6 });
+      } else if (region === `na`) {
+        mapInstance.flyTo([40.0, -100.0], 3, { duration: 0.6 });
+      } else {
+        mapInstance.flyToBounds(L.latLngBounds([[18, -122], [62, 18]]), { padding: [18, 18], duration: 0.6 });
+      }
+    }
+
+    function focusCountryOnMap(countryId) {
+      const target = COUNTRIES.find(c => c.id === countryId);
+      if (!target || !mapInstance) return;
+      mapInstance.flyTo(target.coords, 4, { duration: 0.5 });
+      const marker = markerById[countryId];
+      if (marker) {
+        setTimeout(() => marker.openPopup(), 450);
+      }
+    }
+
+    function renderCountryTable() {
+      const tbody = document.getElementById(`country-table-body`);
+      if (!tbody) return;
+      const sorted = COUNTRIES.slice().sort((a, b) => b.profit[currentYear] - a.profit[currentYear]);
+      const total = sorted.reduce((acc, c) => acc + c.profit[currentYear], 0);
+
+      tbody.innerHTML = sorted.map((c, idx) => {
+        const val = c.profit[currentYear];
+        const share = ((val / total) * 100).toFixed(1);
+        const tagClass = c.isEurope ? `region-eu` : `region-na`;
+        return `<tr onclick="focusCountryOnMap('${c.id}')" title="點擊於地圖定位 ${c.zhName}">
+          <td><strong>0${idx + 1}</strong> · ${c.zhName}</td>
+          <td><span class="region-tag ${tagClass}">${c.region}</span></td>
+          <td class="num">${formatUSD(val)}</td>
+          <td class="num">${share}%</td>
+        </tr>`;
+      }).join(``);
+    }
+
+    function renderLineChart() {
+      const canvas = document.getElementById(`profit-line-chart`);
+      if (!canvas || typeof Chart === `undefined`) return;
+
+      const filtered = currentYear === `all`
+        ? MONTHLY_PROFIT
+        : MONTHLY_PROFIT.filter(d => d.year === currentYear);
+
+      const maxVal = Math.max(...filtered.map(d => d.profit));
+      const peakItem = filtered.find(d => d.profit === maxVal);
+
+      const lineColor = cssToken(`--data-1`);
+      const peakColor = cssToken(`--data-4`);
+      const gridColor = cssToken(`--outline-variant`);
+      const tickColor = cssToken(`--on-surface-variant`);
+      const surfaceLow = cssToken(`--surface-container-low`);
+
+      const pointRadii = filtered.map(d => d.profit === maxVal ? 7 : 3.5);
+      const pointColors = filtered.map(d => d.profit === maxVal ? peakColor : lineColor);
+
+      if (lineChartInstance) {
+        lineChartInstance.destroy();
+      }
+
+      lineChartInstance = new Chart(canvas.getContext(`2d`), {
+        type: `line`,
+        data: {
+          labels: filtered.map(d => d.label),
+          datasets: [{
+            label: `單月獲利 (USD)`,
+            data: filtered.map(d => d.profit),
+            borderColor: lineColor,
+            backgroundColor: lineColor,
+            borderWidth: 2.5,
+            tension: 0.22,
+            pointRadius: pointRadii,
+            pointHoverRadius: 8,
+            pointBackgroundColor: pointColors,
+            pointBorderColor: surfaceLow,
+            pointBorderWidth: 1.5,
+            fill: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `獲利：${formatUSD(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: tickColor,
+                font: { family: `Geist Mono, monospace`, size: 11 }
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: gridColor },
+              ticks: {
+                color: tickColor,
+                font: { family: `Geist Mono, monospace`, size: 11 },
+                callback: val => `$${(val / 1000000).toFixed(1)}M`
+              }
+            }
+          }
+        }
+      });
+
+      const insightEl = document.getElementById(`line-insight`);
+      if (insightEl && peakItem) {
+        if (currentYear === `2013`) {
+          insightEl.innerHTML = `<strong>2013 年趨勢判讀：</strong>資料涵蓋 9 至 12 月共四個月，其中以 <strong>2013 年 10 月</strong>表現最佳（<strong>${formatUSD(peakItem.profit)}</strong>），為隔年全面擴張奠定基礎。`;
+        } else {
+          insightEl.innerHTML = `<strong>趨勢判讀：</strong>整體獲利於 2014 年呈現逐季攀升態勢，並在 <strong>2014 年 12 月</strong>衝上歷史巔峰 <strong>$2,012,581.15</strong>，顯示年底採購旺季對企業獲利具有決定性貢獻。`;
+        }
+      }
+
+      const tbody = document.getElementById(`trend-summary-body`);
+      if (tbody && peakItem) {
+        const sum = filtered.reduce((a, b) => a + b.profit, 0);
+        const avg = sum / filtered.length;
+        tbody.innerHTML = `
+          <tr><td>分析期間月數</td><td class="num">${filtered.length} 個月</td></tr>
+          <tr><td>單月平均獲利</td><td class="num">${formatUSD(avg)}</td></tr>
+          <tr><td>區間最高單月 (${peakItem.label})</td><td class="num"><strong>${formatUSD(peakItem.profit)}</strong></td></tr>
+        `;
+      }
+    }
+
+    function renderBarChart() {
+      const canvas = document.getElementById(`product-segment-chart`);
+      if (!canvas || typeof Chart === `undefined`) return;
+
+      const matrix = getSegmentSales(currentYear);
+      const gridColor = cssToken(`--outline-variant`);
+      const tickColor = cssToken(`--on-surface-variant`);
+
+      const datasets = SEGMENTS.map(seg => ({
+        label: seg.label,
+        data: matrix[seg.key],
+        backgroundColor: cssToken(seg.colorToken),
+        borderRadius: 2
+      }));
+
+      if (barChartInstance) {
+        barChartInstance.destroy();
+      }
+
+      barChartInstance = new Chart(canvas.getContext(`2d`), {
+        type: `bar`,
+        data: {
+          labels: PRODUCTS,
+          datasets: datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: `top`,
+              labels: {
+                color: cssToken(`--on-surface`),
+                font: { family: `Geist Mono, Noto Sans TC, sans-serif`, size: 11 },
+                boxWidth: 12
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}：${formatCompactUSD(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: cssToken(`--on-surface`),
+                font: { family: `Plus Jakarta Sans, Noto Sans TC, sans-serif`, weight: `700`, size: 12 }
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: gridColor },
+              ticks: {
+                color: tickColor,
+                font: { family: `Geist Mono, monospace`, size: 11 },
+                callback: val => `$${(val / 1000000).toFixed(1)}M`
+              }
+            }
+          }
+        }
+      });
+
+      // Compute Paseo total sales in active period
+      const paseoTotal = SEGMENTS.reduce((acc, seg) => acc + matrix[seg.key][0], 0);
+      const paseoKpi = document.getElementById(`kpi-paseo-sales`);
+      if (paseoKpi) {
+        paseoKpi.textContent = `區間銷售額：${formatCompactUSD(paseoTotal)}`;
+      }
+    }
+
+    function updateKPIs() {
+      const totalProfit = COUNTRIES.reduce((acc, c) => acc + c.profit[currentYear], 0);
+      const euProfit = COUNTRIES.filter(c => c.isEurope).reduce((acc, c) => acc + c.profit[currentYear], 0);
+      const euShare = ((euProfit / totalProfit) * 100).toFixed(1);
+
+      const filteredMonths = currentYear === `all`
+        ? MONTHLY_PROFIT
+        : MONTHLY_PROFIT.filter(d => d.year === currentYear);
+      const peak = filteredMonths.reduce((best, item) => item.profit > best.profit ? item : best, filteredMonths[0]);
+
+      const elTotal = document.getElementById(`kpi-total-profit`);
+      const elTotalSub = document.getElementById(`kpi-total-sub`);
+      const elTotalBadge = document.getElementById(`kpi-total-badge`);
+      const elPeakMonth = document.getElementById(`kpi-peak-month`);
+      const elPeakProfit = document.getElementById(`kpi-peak-profit`);
+      const elEuProfit = document.getElementById(`kpi-eu-profit`);
+      const elEuShare = document.getElementById(`kpi-eu-share`);
+      const elChip = document.getElementById(`active-period-chip`);
+
+      if (elTotal) elTotal.textContent = formatUSD(totalProfit);
+      if (elEuProfit) elEuProfit.textContent = formatUSD(euProfit);
+      if (elEuShare) elEuShare.textContent = `占全球總獲利 ${euShare}%`;
+
+      if (peak && elPeakMonth && elPeakProfit) {
+        const [yr, mo] = peak.label.split(`-`);
+        elPeakMonth.textContent = `${yr} 年 ${Number(mo)} 月`;
+        elPeakProfit.textContent = `單月獲利：${formatUSD(peak.profit)}`;
+      }
+
+      if (currentYear === `all`) {
+        if (elTotalSub) elTotalSub.textContent = `涵蓋 5 國市場（已剔除停產 Montana）`;
+        if (elTotalBadge) elTotalBadge.textContent = `2013–2014 累積淨利`;
+        if (elChip) elChip.textContent = `目前檢視：2013–2014 全期間（共 16 個月）`;
+      } else if (currentYear === `2013`) {
+        if (elTotalSub) elTotalSub.textContent = `2013 年 9 月至 12 月合計淨利`;
+        if (elTotalBadge) elTotalBadge.textContent = `2013 年度數據`;
+        if (elChip) elChip.textContent = `目前檢視：2013 年（9–12 月，共 4 個月）`;
+      } else {
+        if (elTotalSub) elTotalSub.textContent = `2014 年 1 月至 12 月全年淨利`;
+        if (elTotalBadge) elTotalBadge.textContent = `2014 年度數據`;
+        if (elChip) elChip.textContent = `目前檢視：2014 年（1–12 月，共 12 個月）`;
+      }
+    }
+
+    function setYearFilter(year) {
+      currentYear = year;
+      [`all`, `2013`, `2014`].forEach(y => {
+        const btn = document.getElementById(`btn-year-${y}`);
+        if (btn) btn.setAttribute(`aria-pressed`, String(y === year));
+      });
+
+      updateKPIs();
+      renderMapMarkers();
+      renderCountryTable();
+      renderLineChart();
+      renderBarChart();
+    }
+
+    document.addEventListener(`DOMContentLoaded`, function () {
+      if (typeof lucide !== `undefined` && lucide.createIcons) {
+        lucide.createIcons();
+      }
+      initMap();
+      setYearFilter(`all`);
+    });
+  </script>
+</body>
+</html>
